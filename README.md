@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Big AI models, an agent, a voice, a songwriter and an image generator that run entirely on your Android phone.</b><br>
-  Qwen3.6-35B-A3B, Gemma 4, Qwen3.5-2B and six more models, speech in 31 languages, YuE2 and ACE-Step songs and
+  Qwen4-35B-A3B, Qwen3.6-35B-A3B, Gemma 4 and seven more models, speech in 31 languages, YuE2 and ACE-Step songs and
   FLUX.2 klein images. No cloud, no subscription, no account. It works offline.
 </p>
 
@@ -24,10 +24,12 @@
   <a href="https://geode.tifu.xyz"><b>Website</b></a> ·
   <a href="https://play.google.com/store/apps/details?id=xyz.tifu.geode">Google Play</a> ·
   <a href="https://geode.tifu.xyz/board"><b>Speed table</b></a> ·
-  Models: <a href="https://huggingface.co/Maximilian228/Geode-Qwen3.6-35B-A3B">Qwen3.6-35B-A3B</a> ·
+  Models: <a href="https://huggingface.co/Maximilian228/Geode-Qwen4-35B-A3B">Qwen4-35B-A3B</a> ·
+  <a href="https://huggingface.co/Maximilian228/Geode-Qwen3.6-35B-A3B">Qwen3.6-35B-A3B</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-Gemma-4-E4B">Gemma 4 E4B</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-Gemma-4-E2B">Gemma 4 E2B</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-Qwen3.5-2B">Qwen3.5-2B</a> ·
+  <a href="https://huggingface.co/Maximilian228/Geode-Qwen3.5-4B-Agentic-Coder">Qwen3.5-4B Agentic Coder</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-Qwen3.8-Flash-Next">Qwen3.8-Flash-Next</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-LFM3-1.7B">LFM3-1.7B</a> ·
   Ternary Bonsai 2 <a href="https://huggingface.co/Maximilian228/Geode-Ternary-Bonsai-2-2B">2B</a> /
@@ -35,7 +37,8 @@
   <a href="https://huggingface.co/Maximilian228/Geode-Ternary-Bonsai-2-9B">9B</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-YuE2">YuE2 (songs)</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-ACE-Step-1.5">ACE-Step 1.5 (songs)</a> ·
-  <a href="https://huggingface.co/Maximilian228/Geode-FLUX.2-klein-4B">FLUX.2 klein 4B (images)</a> ·
+  <a href="https://huggingface.co/Maximilian228/Geode-FLUX.2-klein-4B">FLUX.2 klein 4B</a> /
+  <a href="https://huggingface.co/Maximilian228/Geode-FLUX.2-klein-9B">9B (images)</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-Supertonic-3">Supertonic 3 (voice)</a> ·
   <a href="https://huggingface.co/Maximilian228/Geode-STT-parakeet-uk-ru-en">Parakeet uk-ru-en (speech recognition)</a>
 </p>
@@ -45,11 +48,15 @@
 Geode runs large language models on a phone. It needs no server: the app, the model and the agent's tools stay on the
 device, and conversations never leave it. You pick the model:
 
-- **Qwen3.6-35B-A3B**, a 35B mixture-of-experts model, for the best answers. Its experts are read from flash storage,
-  so the 20 GB model runs in a few GB of RAM. It understands images.
+- **Qwen4-35B-A3B**, the Qwen team's newest 35B mixture of experts, for the best answers: a 4-bit pack and a faster
+  2-bit one (*Fast*), each also in a form of its own for [Geode's NPU engine](#the-npu-engine). For phones with 12 GB of
+  RAM or more. It understands images.
+- **Qwen3.6-35B-A3B**, a 35B mixture-of-experts model whose experts are read from flash storage, so the 20 GB model runs
+  in a few GB of RAM. It understands images.
 - **Gemma 4 E4B** and **Gemma 4 E2B**, Google's small multimodal models: they understand photos and videos and hear
   voice and sound.
 - **Qwen3.5-2B**, the light model for phones with less memory. It understands images.
+- **Qwen3.5-4B Agentic Coder**, mahiatlinux's fine-tune of Qwen3.5-4B for code and agent work. It understands images.
 - **LFM3-1.7B** by Liquid AI, a small text model that reads long prompts very fast on the NPU, and **Ternary Bonsai
   2** (2B, 4B, 9B) by PrismML, Qwen3.5 models with ternary weights: the 9B in a 3.3 GB pack.
 - **Qwen3.8-Flash-Next**, the largest: a mixture of experts for phones with 12 GB of RAM or more and about 100 GB of
@@ -57,12 +64,19 @@ device, and conversations never leave it. You pick the model:
   biggest phones.
 
 The inference engine is written from scratch for phone hardware. It has its own kernels for the CPU (NEON), the
-Adreno GPU (OpenCL) and the Hexagon NPU (HVX / HMX), and it can run each model on any of them or on two at once.
+Adreno GPU (OpenCL) and the Hexagon NPU (HVX / HMX), and it can run each model on any of them or on two at once. A second
+engine, made for the NPU alone, runs Qwen4-35B-A3B on Snapdragon 8 Gen 2 and newer.
 
 ## Features
 
-- **Chat with any of nine models**, with an optional reasoning mode. Roll a chat back to an earlier message, edit
-  your question, or get another answer. The app speaks 31 languages.
+- **Chat with any of eleven models**, with an optional reasoning mode. Roll a chat back to an earlier message, edit
+  your question, or get another answer. Search in all chats; save a chat, or all of them, to a file and open them on
+  another phone. The app speaks 31 languages.
+- **Your memory is yours**: opening the app loads nothing. A model is loaded when you write to it, when a program asks for
+  it over the API, or with a button.
+- **Download queue**: pick several models, add-ons, voices' and studios' packs; they wait in one queue and come one at a
+  time. The list of models is kept on the phone, with filters by size and by bits; a model this phone cannot run is shown
+  with the reason.
 - **Model updates and add-ons**: the *Update* button downloads only the files of a model that changed; when the phone
   has no room for the old and the new files together, the model updates in place, a file at a time, and an
   interrupted update continues where it stopped. Photo analysis, sound analysis and *Fewer refusals* (off by
@@ -80,31 +94,36 @@ Adreno GPU (OpenCL) and the Hexagon NPU (HVX / HMX), and it can run each model o
   the phone by YuE2-3B - then edited bar by bar: cut, sing a part again, new words, go on, move a section, put in a
   break. Or an instrumental with a plan of sections. Or ACE-Step 1.5 (MIT: songs you may use commercially), also
   from an idea that the chat's model turns into lyrics and a style. See [Songs](#songs).
-- **Images**: a picture from a few words, drawn on the phone by FLUX.2 [klein] 4B, with a live preview after each
-  step - or a photo edited with up to four reference images. Batches, seeds you can repeat, prompt variations, six
-  aspect ratios in three sizes. See [Images](#images).
+- **Images**: a picture from a few words, drawn on the phone by FLUX.2 [klein] 4B or 9B, with a live preview after
+  each step - or a photo edited with up to four reference images. Batches, seeds you can repeat, prompt variations,
+  six aspect ratios in three sizes, and your own LoRAs (from a file, a link, or a search). See [Images](#images).
 - **Agent**: every chat has its own Linux (Debian, run through proot). The agent runs commands, installs packages,
   writes and edits files, and searches the web. Ask the chat for a picture or a song and the agent makes it (two
   skills you can switch off; the chat's model steps aside while the image or song model works). It answers in the phone's language unless you change that in the
-  Agent settings. Folders of the phone can be given to it, read-only or read-and-write.
+  Agent settings. Folders of the phone can be given to it, read-only or read-and-write. The code it writes is checked for
+  syntax errors as it is saved, and the errors go back to the model.
 - **A browser for the agent**: the phone's own Chromium. The agent opens web pages and the pages it makes, taps,
   types, runs their scripts, reads the console and takes screenshots, while you watch it in a small window in the
   chat or on the whole screen.
 - **Web search** that runs on the phone: a Rust port of SearXNG queries the search engines directly.
 - **Choose where it runs**: CPU, GPU, NPU, or two of them (one reads the prompt, the other writes the answer). The
-  default, NPU + GPU, is the fastest where the phone has both.
+  default is the mode our users' phones measured fastest for that kind of model on the same chip; where nothing was
+  measured, NPU + GPU.
 - **Settings per model**: each model's own context length (up to its maximum), its recommended sampling values with
   reasoning on and off, and switches for photos, video, sound and speculative decoding.
-- **Local server**: an OpenAI- and Anthropic-compatible API, plus a password-protected web chat for other devices
-  on your Wi-Fi, with photo, video and sound attachments.
+- **Server**: an OpenAI- and Anthropic-compatible API, plus a password-protected web chat for other devices on your
+  Wi-Fi, with photo, video and sound attachments. If you turn it on, both also work over the internet at an address of
+  your own (`<name>-geode.tifu.xyz`), always with an API key or your password; pictures and songs can be made there too. Every
+  request with an example is on the server's own page `/docs` (and `/openapi.json`): chat, images, songs, the models, and
+  `/v1/status` - the model's memory, the context and the phone's battery.
 - **Instant resume**: each conversation's state is saved to disk, so a long chat continues without reading it again.
 - **Models of outside services, if you want them**: with your own key, a model from DeepSeek, OpenRouter, OpenAI,
   Anthropic, or any service that speaks the OpenAI or Anthropic API can answer instead of the phone's model. The
   agent and its files stay on the phone. The key is encrypted with the phone's Keystore, and the chat says plainly
   that what you send leaves the phone.
 - **Private by design**: no accounts and no analytics, and an optional app lock (a PIN, a password or a fingerprint).
-  The app sends data only when you choose to: a report on an answer, on how Geode runs on your device, or a chat
-  with a service's model you picked.
+  The app sends data only when you choose to: a report on an answer, on a model that did not start, on how Geode runs on
+  your device, or a chat with a service's model you picked.
 
 <p align="center">
   <img src="media/agent-browser.jpg" width="320" alt="The agent searching Google Images in its browser, shown in a small window over the chat"><br>
@@ -139,11 +158,26 @@ LFM3-1.7B, Ternary Bonsai 2 and Qwen3.8-Flash-Next: their speeds are on their mo
 [9B](https://huggingface.co/Maximilian228/Geode-Ternary-Bonsai-2-9B),
 [Qwen3.8-Flash-Next](https://huggingface.co/Maximilian228/Geode-Qwen3.8-Flash-Next)).
 
+### The NPU engine
+
+Qwen4-35B-A3B also comes in two packs for a second engine of ours, written in Rust for the Hexagon NPU alone: the whole
+model, its experts, attention, cache and photos, runs there in the NPU's own 2-, 4- and 8-bit arithmetic (HMX), and the
+other processors stay free. It is a choice, not a replacement: the packs stand in the list as models of their own.
+
+| Pack | Download with photos | Experts | Against the original (same top token) |
+| --- | --- | --- | --- |
+| [NPU 2-bit](https://huggingface.co/Maximilian228/Geode-Qwen4-35B-A3B/tree/main/NPU) | 31.4 GB, or 21.2 GB with the 4-bit n-gram table | 8.5 GB | 80.6 % |
+| [NPU 4-bit](https://huggingface.co/Maximilian228/Geode-Qwen4-35B-A3B/tree/main/NPU4) | 41.5 GB, or 31.3 GB | 18.5 GB, read from flash when they do not fit | not measured as a whole; its experts are the 4-bit pack's, value for value (that pack: 93 %) |
+
+On a RedMagic 10 Pro (Snapdragon 8 Elite, 16 GB) the 2-bit pack read a prompt of 3,000 tokens at 824 tokens/s and wrote
+28 tokens/s (December 2026); at 128K tokens of context a prompt still goes at about 500 tokens/s. It needs a Snapdragon
+8 Gen 2 or newer. For code and the agent the 4-bit one is the better choice.
+
 ## Speed table
 
 [geode.tifu.xyz/board](https://geode.tifu.xyz/board) is a public table of how fast Geode's models run on real phones.
-It is new and still empty: the app's *Speed & ranking* screen and its *Publish these results in the public table*
-checkbox arrive with the next app update.
+The app's *Speed & ranking* screen measures the phone and, with its *Publish these results in the public table*
+checkbox, sends the results there.
 
 - **Measured on the phone.** Geode's own engine runs synthetic packs of the real models' sizes in every run mode;
   where a case did not run, its speed is estimated from the phone's own test results and marked as an estimate.
@@ -151,8 +185,9 @@ checkbox arrive with the next app update.
   running part of it, or running nothing of it (then an estimate in theory).
 - **Ranked per phone**: phones are grouped by model, chip and RAM size, so a 12 GB and a 16 GB version of a phone are
   separate groups.
-- **Opt-in only**: a phone appears only when its owner ticks the box, with the phone's model, chips, test numbers
-  and estimates under its report number - no IP address, account or settings. Unticking it takes the record back.
+- **The owner decides**: the box is ticked by default (since 0.10.18); a phone appears only while it stays ticked,
+  with the phone's model, chips, test numbers and estimates under its report number - no IP address, account or
+  settings. Untick it before the check to stay out; unticking it later takes the record back.
 - **The app version** each row was measured with is shown, with a filter by version.
 
 ## Songs
@@ -196,8 +231,8 @@ turbo and about 78 s with sft.
 
 ## Images
 
-Geode draws pictures with [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) by Black
-Forest Labs, on its own engine. The model is distilled to four steps without guidance: the Qwen3-4B text encoder reads
+Geode draws pictures with [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) and
+[9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B) by Black Forest Labs, on its own engine. The model is distilled to four steps without guidance: the Qwen3-4B text encoder reads
 the prompt, the 3.9B transformer draws in four steps, and the VAE turns the result into pixels. The three stages run
 one after another, each loaded and freed in turn, so only the largest one is ever in memory. The pipeline follows
 diffusers' `Flux2KleinPipeline` (its scheduler and its noise for a seed), so a seed gives the original's picture.
@@ -220,17 +255,26 @@ and a 256 x 256 image takes 2.5-10 minutes in the app, depending on how warm the
   unit drew each stage.
 - **Opt-ins, off by default**: a fast mode (shorter text padding, about 30% less drawing time, a different sample)
   and BFL's small decoder (faster decoding, slightly different fine detail).
+- **LoRAs**: your own `.safetensors` LoRAs (DoRA included) for the 4B or the 9B, imported from a file, a link
+  or a search on Civitai and Hugging Face; up to four on at once, each with its own scale. A Civitai API key, for
+  the LoRAs that need one, is kept encrypted on the phone and sent only to civitai.com.
 - **From other devices**: the local server makes images too - OpenAI's `/v1/images/generations` and
   `/v1/images/edits`, Geode's own queued jobs at `/v1/images/jobs`, and an Images page in the web chat.
 
 | Pack | Transformer | Download | Against the original (fp32, 512²) |
 | --- | --- | --- | --- |
 | [fp16](https://huggingface.co/Maximilian228/Geode-FLUX.2-klein-4B) (default) | fp16, 7.2 GiB | 10.2 GB | the same image (76 dB PSNR) |
-| [int8](https://huggingface.co/Maximilian228/Geode-FLUX.2-klein-4B) (opt-in) | int8 with a Hadamard turn, 4.0 GiB | 6.7 GB | the same picture, finer detail differing (30-41 dB) |
+| [int8](https://huggingface.co/Maximilian228/Geode-FLUX.2-klein-4B) (opt-in) | int8 with a Hadamard turn, GPTQ, 4.0 GiB | 6.7 GB | the same picture, finer detail differing (33.5-47.1 dB) |
+| [NPU](https://huggingface.co/Maximilian228/Geode-FLUX.2-klein-4B/tree/main/npu8) (a model of its own in the list) | 8 bits as the NPU multiplies them, with a 2-bit plane below, 4.3 GiB | 7.4 GB | the same picture, finer detail differing more than int8's |
+| [9B int8](https://huggingface.co/Maximilian228/Geode-FLUX.2-klein-9B) | int8 with a Hadamard turn, GPTQ, 9.25 GiB | 14.3 GB | 33.0-46.7 dB |
 
-Both packs share the 4-bit text encoder and the fp16 VAE. A phone whose memory cannot hold the transformer reads its
-blocks from flash at every step instead, so 6 GB phones make images too, more slowly. FLUX.2 [klein] 4B is
-Apache-2.0. Each PNG carries its prompt and settings, and every image has a "Report this image" button.
+The NPU pack draws on the NPU of a Snapdragon 8 Gen 2 or newer only, without LoRAs: the four steps of a 512 x 512 image take
+3.9 s instead of 6.1 s, those of a 1024 x 1024 one 13.9 s instead of 20.1 s.
+
+The fp16 and int8 4B packs share the 4-bit text encoder (Qwen3-4B), all the 4B packs the fp16 VAE; the 9B has its own 4-bit text encoder
+(Qwen3-8B) and the same VAE. A phone whose memory cannot hold the transformer reads its blocks from flash at every
+step instead, so 6 GB phones make images too, more slowly. FLUX.2 [klein] 4B is Apache-2.0; the 9B is under the
+FLUX Non-Commercial License: its images are for non-commercial use. Each PNG carries its prompt and settings, and every image has a "Report this image" button.
 
 ## Voice
 
@@ -318,7 +362,9 @@ flowchart LR
 
 ## Repository layout
 
-This repository holds the code the app is built from.
+The code here is a snapshot of **Geode 0.10.3** (14 November 2026). The app on Google Play is newer: the NPU engine, speech
+recognition and the voices' own engine, image generation, ACE-Step, the server's public address and much else described above
+came after it and are not in this code. This README describes the app.
 
 | Path | What it is |
 | --- | --- |
@@ -352,9 +398,9 @@ not in this repository: the app downloads them from Hugging Face.
 
 ## License
 
-Geode is free software, licensed under the [GNU Affero General Public License v3.0](LICENSE).
+The code in this repository is free software, licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
-Parts of it come from other projects and keep their own licenses:
+Parts of it, and of the app, come from other projects and keep their own licenses:
 
 - [`search/`](search) is a Rust port of [SearXNG](https://github.com/searxng/searxng), AGPL-3.0
   (see [search/NOTICE.md](search/NOTICE.md)).
@@ -362,12 +408,13 @@ Parts of it come from other projects and keep their own licenses:
 - [`engine/third_party/OpenCL-Headers`](engine/third_party/OpenCL-Headers): Khronos, Apache-2.0.
 - The app ships proot (GPL-2.0), talloc (LGPL-3.0) and libandroid-shmem (BSD-3-Clause), built by Termux, and
   [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0).
-- The models, downloaded by the app: Qwen3.6-35B-A3B and Qwen3.5-2B by the Qwen team and Gemma 4 E4B / E2B by
-  Google, Apache-2.0; the voices and recognizers, each under its own licence (see [Voice](#voice)); the song model, YuE2-3B and
-  YuE2-Vae by m-a-p, and the instrumental adapter by Mothersuperior, CC BY-NC 4.0; ACE-Step 1.5 by ACE Studio and
+- The models, downloaded by the app: Qwen4-35B-A3B, Qwen3.6-35B-A3B and Qwen3.5-2B by the Qwen team, Qwen3.5-4B Agentic Coder by
+  mahiatlinux and Gemma 4 E4B / E2B by Google, Apache-2.0; the voices and recognizers, each under its own licence (see [Voice](#voice)); the song model, YuE2-3B and
+  YuE2-Vae by m-a-p, and the instrumental adapter by Mothersuperior, CC BY-NC 4.0; Qwen4's script mask, an adapter of
+  [Qwen4-35B-A3B-Unbound by nokeep](https://nokeep.ai), Apache-2.0; ACE-Step 1.5 by ACE Studio and
   StepFun, MIT; LFM3-1.7B by Liquid AI, LFM Open License v1.0; Ternary Bonsai 2 by PrismML, Apache-2.0;
-  Qwen3.8-Flash-Next by the Qwen team, Qwen Community License 1.0; the image model, FLUX.2 [klein]
-  4B and its small decoder by Black Forest Labs, Apache-2.0, with TAEF2 by Ollin Boer Bohan (MIT) for the previews.
+  Qwen3.8-Flash-Next by the Qwen team, Qwen Community License 1.0; the image models, FLUX.2 [klein]
+  4B and its small decoder by Black Forest Labs, Apache-2.0, and FLUX.2 [klein] 9B, FLUX Non-Commercial License, with TAEF2 by Ollin Boer Bohan (MIT) for the previews.
 - The score tools and the track edits port parts of [YuE2-ComfyUI](https://github.com/pytraveler/YuE2-ComfyUI)
   (Apache-2.0) and YuE's `abc_tools.py` (Apache-2.0).
 
