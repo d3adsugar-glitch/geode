@@ -19,15 +19,13 @@ class LlamaServer(private val app: Context) {
     @Volatile var port: Int = 0
         private set
 
-    // External so MT Manager can read it:
-    // /storage/emulated/0/Android/data/xyz.tifu.geode.mine/files/llama-server.log
     val logFile: File
         get() = File(app.getExternalFilesDir(null) ?: app.filesDir, "llama-server.log")
 
     suspend fun start(
         model: File,
         ctx: Int = 16384,
-        gpuLayers: Int = 0,
+        gpuLayers: Int = 99,
     ): Int = mutex.withLock {
         withContext(Dispatchers.IO) {
             require(model.isFile) { "Model not found: ${model.absolutePath}" }
@@ -57,7 +55,7 @@ class LlamaServer(private val app: Context) {
             if ("-c" !in extra && "--ctx-size" !in extra) {
                 cmd += listOf("-c", ctx.toString())
             }
-            if ("-ngl" !in extra) {
+            if ("-ngl" !in extra && "--device" !in extra) {
                 cmd += listOf("-ngl", gpuLayers.toString())
             }
             cmd += extra
