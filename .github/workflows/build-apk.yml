@@ -25,12 +25,12 @@ jobs:
         with:
           gradle-version: "9.9.1"
 
-      - name: Install Android SDK, NDK, CMake, Rust target, libclang, glslc, SPIRV-Headers
+      - name: Install Android SDK, NDK, CMake, Rust target, libclang, glslc
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;29.0.14206865" "cmake;4.1.2"
           rustup target add aarch64-linux-android
-          sudo apt-get update && sudo apt-get install -y ninja-build libclang-dev glslc spirv-headers
+          sudo apt-get update && sudo apt-get install -y ninja-build libclang-dev glslc
 
       - name: Point the Rust builds at the Linux NDK
         run: |
@@ -63,13 +63,23 @@ jobs:
 
       - name: Build llama.cpp (PrismML) for Android arm64 (Vulkan)
         run: |
+          # SPIRV-Headers (CMake config)
+          git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers "$RUNNER_TEMP/SPIRV-Headers"
+          cmake -S "$RUNNER_TEMP/SPIRV-Headers" -B "$RUNNER_TEMP/SPIRV-Headers/build" \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/spirv"
+          cmake --install "$RUNNER_TEMP/SPIRV-Headers/build"
+
+          # Vulkan-Headers (C++ wrapper vulkan.hpp), matching NDK's Vulkan 1.3.275
+          git clone --depth 1 --branch v1.3.275 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/Vulkan-Headers"
+
           git clone --depth 1 https://github.com/PrismML-Eng/llama.cpp "$RUNNER_TEMP/llama"
           cd "$RUNNER_TEMP/llama"
           git fetch --depth 1 origin 30256a29ac568755d53fc5ee2eea3facd0a780a9
           git checkout FETCH_HEAD
-          VULKAN_INC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
+
+          VULKAN_INC="$RUNNER_TEMP/Vulkan-Headers/include"
           VULKAN_LIB="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/30/libvulkan.so"
-          SPIRV_CMAKE="$(dirname "$(find /usr -name 'SPIRV-HeadersConfig.cmake' 2>/dev/null | head -1)")"
+
           cmake -B build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
@@ -81,7 +91,7 @@ jobs:
             -DGGML_VULKAN=ON \
             -DVulkan_INCLUDE_DIR="$VULKAN_INC" \
             -DVulkan_LIBRARY="$VULKAN_LIB" \
-            -DSPIRV-Headers_DIR="$SPIRV_CMAKE" \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/spirv" \
             -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH \
             -DLLAMA_CURL=OFF \
             -DLLAMA_OPENSSL=OFF \
@@ -89,7 +99,9 @@ jobs:
             -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_UI=OFF \
             -DLLAMA_USE_PREBUILT_UI=OFF
+
           cmake --build build --target llama-server -j"$(nproc)"
+
           JNI="$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
           mkdir -p "$JNI"
           cp build/bin/llama-server "$JNI/libllama_server.so"
