@@ -25,12 +25,12 @@ jobs:
         with:
           gradle-version: "9.9.1"
 
-      - name: Install Android SDK, NDK, CMake, Rust target, libclang, glslc
+      - name: Install Android SDK, NDK, CMake, Rust target, libclang
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;29.0.14206865" "cmake;4.1.2"
           rustup target add aarch64-linux-android
-          sudo apt-get update && sudo apt-get install -y ninja-build libclang-dev glslc
+          sudo apt-get update && sudo apt-get install -y ninja-build libclang-dev
 
       - name: Point the Rust builds at the Linux NDK
         run: |
@@ -63,12 +63,17 @@ jobs:
 
       - name: Build llama.cpp (PrismML) for Android arm64 (Vulkan)
         run: |
-          git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers "$RUNNER_TEMP/SPIRV-Headers"
+          # apt's glslc is too old for the fast PTQ1_0 shaders
+          "$CONDA/bin/conda" create -y -q -p "$RUNNER_TEMP/sc" -c conda-forge --override-channels shaderc=2026.5
+          GLSLC="$RUNNER_TEMP/sc/bin/glslc"
+          "$GLSLC" --version
+
+          git clone --depth 1 --branch vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/SPIRV-Headers "$RUNNER_TEMP/SPIRV-Headers"
           cmake -S "$RUNNER_TEMP/SPIRV-Headers" -B "$RUNNER_TEMP/SPIRV-Headers/build" \
             -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/spirv"
           cmake --install "$RUNNER_TEMP/SPIRV-Headers/build"
 
-          git clone --depth 1 --branch v1.3.275 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/Vulkan-Headers"
+          git clone --depth 1 --branch vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/Vulkan-Headers"
 
           # verify both headers exist before configuring
           test -f "$RUNNER_TEMP/spirv/include/spirv/unified1/spirv.hpp"
@@ -92,6 +97,8 @@ jobs:
             -DBUILD_SHARED_LIBS=OFF \
             -DGGML_OPENMP=OFF \
             -DGGML_VULKAN=ON \
+            -DVulkan_GLSLC_EXECUTABLE="$GLSLC" \
+            -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 \
             -DVulkan_INCLUDE_DIR="$VULKAN_INC" \
             -DVulkan_LIBRARY="$VULKAN_LIB" \
             -DSPIRV-Headers_DIR="$RUNNER_TEMP/spirv/share/cmake/SPIRV-Headers" \
@@ -104,7 +111,9 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_UI=OFF \
-            -DLLAMA_USE_PREBUILT_UI=OFF
+            -DLLAMA_USE_PREBUILT_UI=OFF 2>&1 | tee configure.log
+          # fail early instead of shipping a 10x slower PTQ1_0 path
+          ! grep -q "GL_EXT_integer_dot_product not supported" configure.log
 
           cmake --build build --target llama-server -j"$(nproc)"
 
@@ -112,6 +121,21 @@ jobs:
           mkdir -p "$JNI"
           cp build/bin/llama-server "$JNI/libllama_server.so"
           ls -la "$JNI/libllama_server.so"
+
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Build the agent's Linux image into the APK assets
+        run: |
+          docker run --rm --platform linux/arm64 -v "$PWD/tools/linux:/workspace" debian:trixie \
+            bash -c 'bash /workspace/build.sh && bash /workspace/pack.sh'
+          python tools/linux/publish.py tools/linux/geode-linux.tar
+          mkdir -p android/app/src/main/assets
+          find android/linux_pack tools/linux -maxdepth 6 -name 'geode-linux.*' -ls
+          find android/linux_pack tools/linux -maxdepth 6 -name 'geode-linux.*' -exec cp -v {} android/app/src/main/assets/ \;
+          ls -la android/app/src/main/assets/
+          test -f android/app/src/main/assets/geode-linux.tar.xz || test -f android/app/src/main/assets/geode-linux.tar
 
       - uses: actions/cache@v4
         with:
@@ -125,6 +149,14 @@ jobs:
       - name: Build APK
         working-directory: android
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK contains llama-server and Linux image
+        run: |
+          APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          ls -lh "$APK"
+          unzip -l "$APK" | grep -E 'geode-linux|libllama_server|libproot' || true
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libllama_server.so'
+          unzip -l "$APK" | grep -q 'geode-linux'
 
       - uses: actions/upload-artifact@v4
         with:
