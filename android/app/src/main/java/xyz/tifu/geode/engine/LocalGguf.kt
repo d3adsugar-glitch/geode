@@ -3,6 +3,7 @@ package xyz.tifu.geode.engine
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import xyz.tifu.geode.data.SettingsRepository
 import xyz.tifu.geode.models.Protocol
@@ -30,7 +31,7 @@ object LocalGguf {
         providers: Providers,
         settings: SettingsRepository,
         ctx: Int = 16384,
-        gpuLayers: Int = 0,
+        gpuLayers: Int = 99,
     ) = withContext(Dispatchers.IO) {
         val errFile = File(app.getExternalFilesDir(null) ?: app.filesDir, "local-gguf-error.txt")
         val model = findModel(app)
@@ -40,9 +41,15 @@ object LocalGguf {
             return@withContext
         }
         Log.i(TAG, "Found GGUF: ${model.absolutePath} (${model.length()} bytes)")
+
+        val argsText = File(model.parentFile, "args.txt").takeIf { it.isFile }?.readText().orEmpty()
+        val overriddenCtx = Regex("(?:^|\\s)(?:-c|--ctx-size)\\s+(\\d+)")
+            .find(argsText)?.groupValues?.get(1)?.toIntOrNull()
+        val effectiveCtx = overriddenCtx ?: ctx
+
         val srv = server ?: LlamaServer(app).also { server = it }
         try {
-            val port = srv.start(model, ctx = ctx, gpuLayers = gpuLayers)
+            val port = srv.start(model, ctx = effectiveCtx, gpuLayers = gpuLayers)
             val p = Provider(
                 id = PROVIDER_ID,
                 name = "Local GGUF",
@@ -50,17 +57,19 @@ object LocalGguf {
                 protocol = Protocol.OPENAI,
                 model = model.nameWithoutExtension,
                 vision = false,
-                context = ctx,
-                maxTokens = 4096,
+                context = effectiveCtx,
+                maxTokens = maxOf(1024, effectiveCtx / 4),
             )
-            val first = providers.list.value.none { it.id == PROVIDER_ID }
+            val currentRemote = settings.flow.first().selectedRemote
             providers.save(p, LOCAL_API_KEY)
-            if (first) settings.setSelectedRemote(PROVIDER_ID)
+            if (currentRemote.isEmpty() || currentRemote == PROVIDER_ID) {
+                settings.setSelectedRemote(PROVIDER_ID)
+            }
             errFile.writeText(
-                "OK: $port ctx=$ctx gpuLayers=$gpuLayers\n\n" +
+                "OK: $port ctx=$effectiveCtx gpuLayers=$gpuLayers\n\n" +
                     runCatching { srv.logFile.readText().takeLast(4000) }.getOrDefault("")
             )
-            Log.i(TAG, "Activated $PROVIDER_ID -> ${p.baseUrl} (ctx=$ctx, ngl=$gpuLayers)")
+            Log.i(TAG, "Activated $PROVIDER_ID -> ${p.baseUrl} (ctx=$effectiveCtx)")
         } catch (e: Exception) {
             errFile.writeText(
                 Log.getStackTraceString(e) + "\n\n--- log ---\n" +
