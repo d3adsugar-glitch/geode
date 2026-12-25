@@ -106,6 +106,8 @@ android {
     }
     androidResources {
         generateLocaleConfig = false
+        // Agent.kt opens the Linux image with AssetManager.openFd(): compressed assets fail there
+        noCompress += listOf("xz", "tar")
     }
     testOptions {
         // TokenizerTest and GemmaTokenizerTest read what tools/tokbin.py wrote
