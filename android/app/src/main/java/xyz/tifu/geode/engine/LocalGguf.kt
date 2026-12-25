@@ -18,7 +18,6 @@ object LocalGguf {
 
     @Volatile private var server: LlamaServer? = null
 
-    /** /sdcard/Android/data/<package>/files/llm */
     fun folder(app: Context): File =
         (app.getExternalFilesDir(FOLDER) ?: File(app.filesDir, FOLDER)).also { it.mkdirs() }
 
@@ -30,29 +29,45 @@ object LocalGguf {
         app: Context,
         providers: Providers,
         settings: SettingsRepository,
-        ctx: Int = 8192,
-        gpuLayers: Int = 99,
+        ctx: Int = 16384,
+        gpuLayers: Int = 0,
     ) = withContext(Dispatchers.IO) {
+        val errFile = File(app.getExternalFilesDir(null) ?: app.filesDir, "local-gguf-error.txt")
         val model = findModel(app)
         if (model == null) {
+            errFile.writeText("No .gguf in ${folder(app).absolutePath}")
             Log.i(TAG, "No .gguf model in ${folder(app).absolutePath}")
             return@withContext
         }
         Log.i(TAG, "Found GGUF: ${model.absolutePath} (${model.length()} bytes)")
         val srv = server ?: LlamaServer(app).also { server = it }
-        val port = srv.start(model, ctx = ctx, gpuLayers = gpuLayers)
-        val p = Provider(
-            id = PROVIDER_ID,
-            name = "Local GGUF",
-            baseUrl = "http://127.0.0.1:$port/v1",
-            protocol = Protocol.OPENAI,
-            model = model.nameWithoutExtension,
-            vision = false,
-            context = ctx,
-            maxTokens = 1024,
-        )
-        providers.save(p, LOCAL_API_KEY)
-        settings.setSelectedRemote(PROVIDER_ID)
-        Log.i(TAG, "Activated $PROVIDER_ID -> ${p.baseUrl} (ctx=$ctx, ngl=$gpuLayers)")
+        try {
+            val port = srv.start(model, ctx = ctx, gpuLayers = gpuLayers)
+            val p = Provider(
+                id = PROVIDER_ID,
+                name = "Local GGUF",
+                baseUrl = "http://127.0.0.1:$port/v1",
+                protocol = Protocol.OPENAI,
+                model = model.nameWithoutExtension,
+                vision = false,
+                context = ctx,
+                maxTokens = 4096,
+            )
+            val first = providers.list.value.none { it.id == PROVIDER_ID }
+            providers.save(p, LOCAL_API_KEY)
+            if (first) settings.setSelectedRemote(PROVIDER_ID)
+            errFile.writeText(
+                "OK: $port ctx=$ctx gpuLayers=$gpuLayers\n\n" +
+                    runCatching { srv.logFile.readText().takeLast(4000) }.getOrDefault("")
+            )
+            Log.i(TAG, "Activated $PROVIDER_ID -> ${p.baseUrl} (ctx=$ctx, ngl=$gpuLayers)")
+        } catch (e: Exception) {
+            errFile.writeText(
+                Log.getStackTraceString(e) + "\n\n--- log ---\n" +
+                    runCatching { srv.logFile.readText().takeLast(6000) }.getOrDefault("")
+            )
+            Log.e(TAG, "Local GGUF setup failed", e)
+            throw e
+        }
     }
 }
