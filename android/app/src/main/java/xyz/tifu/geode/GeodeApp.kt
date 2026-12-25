@@ -119,6 +119,18 @@ class GeodeApp : Application() {
         engine = EngineClient(this)
         gate = EngineGate()
         reports = Reports(this)
+        // Start bundled llama-server if a .gguf is present in Android/data/<pkg>/files/llm/
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                xyz.tifu.geode.engine.LocalGguf.ensure(
+                    app = this@GeodeApp,
+                    providers = providers,
+                    settings = settings,
+                )
+            }.onFailure { e ->
+                android.util.Log.w("LocalGguf", "local gguf setup failed", e)
+            }
+        }
         // answer reports that could not go before (offline)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             // (a full storage makes its rewrite throw: not a reason for the app to stop at every start)
@@ -131,18 +143,6 @@ class GeodeApp : Application() {
             runCatching { xyz.tifu.geode.data.ChatStore(this@GeodeApp).dropUnheldMedia() }
             runCatching { apiEngine.tidy() }
             runCatching { xyz.tifu.geode.engine.PromptFiles.tidy(cacheDir) }
-        }
-        // Start bundled llama-server if a .gguf is present in Android/data/<pkg>/files/llm/
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            runCatching {
-                xyz.tifu.geode.engine.LocalGguf.ensure(
-                    app = this@GeodeApp,
-                    providers = providers,
-                    settings = settings,
-                )
-            }.onFailure { e ->
-                android.util.Log.w("LocalGguf", "local gguf setup failed", e)
-            }
         }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
