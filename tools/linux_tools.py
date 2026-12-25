@@ -1,16 +1,18 @@
-"""The agent's Linux runner: proot and the libraries it needs, from Termux's package repository, made ready to ship in
-the APK's native library directory (the only place an app targeting Android 10+ may exec files from).
+"""The agent's Linux runner: proot and the libraries it needs, from Termux's package repository, made ready to
+ship in the APK's native library directory (the only place an app targeting Android 10+ may exec files from).
 
-    .venv/Scripts/python.exe tools/linux_tools.py [--out android/app/src/main/jniLibs/arm64-v8a]
+.venv/Scripts/python.exe tools/linux_tools.py [--out android/app/src/main/jniLibs/arm64-v8a]
 
-Writes libproot.so (the proot executable), libproot-loader.so (its static loader: proot execs it, it maps the guest
-program), libtalloc.so and libandroid-shmem.so. Each ELF's RUNPATH becomes $ORIGIN (its own directory: the system
-linker finds the others there, no LD_LIBRARY_PATH leaking into the guest) and proot's NEEDED libtalloc.so.2 becomes
-libtalloc.so (an APK packs lib*.so only). Both rewrites are in place: the new strings are no longer than the old.
+Writes libproot.so (the proot executable), libproot-loader.so (its static loader: proot execs it, it maps the
+guest program), libtalloc.so and libandroid-shmem.so. Each ELF's RUNPATH becomes $ORIGIN (its own directory:
+the system linker finds the others there, no LD_LIBRARY_PATH leaking into the guest) and proot's NEEDED
+libtalloc.so.2 becomes libtalloc.so (an APK packs lib*.so only). Both rewrites are in place: the new strings
+are no longer than the old.
 
 proot is GPL-2.0 (its source: github.com/termux/proot), talloc LGPL-3.0, libandroid-shmem BSD-3-Clause.
 """
 import argparse
+import fnmatch
 import io
 import lzma
 import pathlib
@@ -20,9 +22,10 @@ import tarfile
 import urllib.request
 
 REPO = "https://packages.termux.dev/apt/termux-main/pool/main/"
-PACKAGES = {  # package -> {path in the package: name in the APK}
+PACKAGES = {
+    # package -> {path in the package: name in the APK}
     "p/proot": {"bin/proot": "libproot.so", "libexec/proot/loader": "libproot-loader.so"},
-    "libt/libtalloc": {"lib/libtalloc.so.2.5.0": "libtalloc.so"},
+    "libt/libtalloc": {"lib/libtalloc.so*": "libtalloc.so"},
     "liba/libandroid-shmem": {"lib/libandroid-shmem.so": "libandroid-shmem.so"},
 }
 PREFIX = "data/data/com.termux/files/usr/"
@@ -96,7 +99,14 @@ def main() -> None:
         data = deb_data(fetch(REPO + pkg + "/" + deb))
         members = {m.name.lstrip("./"): m for m in data.getmembers()}
         for src, dst in files.items():
-            m = members[PREFIX + src]
+            if "*" in src:
+                pat = PREFIX + src
+                hits = [k for k in members if fnmatch.fnmatchcase(k, pat) and members[k].isfile()]
+                if not hits:
+                    raise SystemExit(f"no {src} in {deb}")
+                m = members[sorted(hits)[-1]]
+            else:
+                m = members[PREFIX + src]
             b = bytearray(data.extractfile(m).read())
             patch_elf(b, {"libtalloc.so.2": "libtalloc.so"})
             (out / dst).write_bytes(b)
