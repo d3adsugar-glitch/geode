@@ -22,12 +22,15 @@ class GeodeApp : Application() {
         private set
     lateinit var engine: EngineClient
         private set
+
     /** The chat and the local server take turns with the engine through it. */
     lateinit var gate: EngineGate
         private set
 
-    /** The API's way to the engine, one for the app: the local server, the web chat and the agent share the
-     *  conversation the engine holds. */
+    /**
+     * The API's way to the engine, one for the app: the local server, the web chat and the agent share the
+     * conversation the engine holds.
+     */
     val apiEngine: ApiEngine by lazy { ApiEngine(this) }
 
     /** The agent (DeepSeek Harness in the app's Linux). */
@@ -50,6 +53,7 @@ class GeodeApp : Application() {
 
     /** The app's lock: a PIN or a password (or a fingerprint) before the chats show. */
     val lock: xyz.tifu.geode.data.AppLock by lazy { xyz.tifu.geode.data.AppLock(this) }
+
     /** Answers read aloud (the phone's text-to-speech, started at its first use). */
     val speaker: xyz.tifu.geode.media.Speaker by lazy { xyz.tifu.geode.media.Speaker(this) }
 
@@ -85,8 +89,8 @@ class GeodeApp : Application() {
      * takes a few MB; its Linux borrows [AGENT_RESERVE] from the model only while it runs something - Agent.kt; when
      * the model cannot lend it, the command runs without the loan).
      */
-    fun engineOptions(s: xyz.tifu.geode.data.AppSettings, m: xyz.tifu.geode.models.InstalledModel?):
-        xyz.tifu.geode.engine.EngineOptions = s.engineOptions(m)
+    fun engineOptions(s: xyz.tifu.geode.data.AppSettings, m: xyz.tifu.geode.models.InstalledModel?): xyz.tifu.geode.engine.EngineOptions =
+        s.engineOptions(m)
 
     /** The benchmarks' last results: read when the Benchmarks screen first wants them, not at every start. */
     val bench: BenchStore by lazy { BenchStore(this) }
@@ -102,9 +106,12 @@ class GeodeApp : Application() {
         xyz.tifu.geode.data.AppLock.preload(this)
         // debug builds with files/debug-strict (adb: run-as ... touch files/debug-strict): the main thread's disk and
         // network use said in the log (StrictMode), each with its stack - off by default, it slows what it watches
-        if (BuildConfig.DEBUG && File(filesDir, "debug-strict").exists()) android.os.StrictMode.setThreadPolicy(
-            android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork()
-                .penaltyLog().build())
+        if (BuildConfig.DEBUG && File(filesDir, "debug-strict").exists()) {
+            android.os.StrictMode.setThreadPolicy(
+                android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork()
+                    .penaltyLog().build()
+            )
+        }
         settings = SettingsRepository(this)
         // a backup of the settings from the start (Settings.kt, SettingsBackup): a corrupt settings file comes back
         // from it instead of killing the app at every start
@@ -125,23 +132,31 @@ class GeodeApp : Application() {
             runCatching { apiEngine.tidy() }
             runCatching { xyz.tifu.geode.engine.PromptFiles.tidy(cacheDir) }
         }
+        // Start bundled llama-server if a .gguf is present in Android/data/<pkg>/files/llm/
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                xyz.tifu.geode.engine.LocalGguf.ensure(
+                    app = this@GeodeApp,
+                    providers = providers,
+                    settings = settings,
+                )
+            }.onFailure { e ->
+                android.util.Log.w("LocalGguf", "local gguf setup failed", e)
+            }
+        }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_TRANSFERS, getString(R.string.notif_channel_transfers),
-                NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_TRANSFERS, getString(R.string.notif_channel_transfers), NotificationManager.IMPORTANCE_LOW)
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ANSWERS, getString(R.string.notif_channel_engine),
-                NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ANSWERS, getString(R.string.notif_channel_engine), NotificationManager.IMPORTANCE_LOW)
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_SERVER, getString(R.string.notif_channel_server),
-                NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_SERVER, getString(R.string.notif_channel_server), NotificationManager.IMPORTANCE_LOW)
         )
         // the songs (MusicService, in its own process: the channel is made here, before it posts)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_MUSIC, getString(R.string.notif_channel_music),
-                NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_MUSIC, getString(R.string.notif_channel_music), NotificationManager.IMPORTANCE_LOW)
         )
     }
 
