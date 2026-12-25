@@ -1,0 +1,80 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.1"
+
+      - name: Install Android SDK, NDK, CMake, Rust target
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;29.0.14206865" "cmake;4.1.2"
+          rustup target add aarch64-linux-android
+          sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Point the Rust builds at the Linux NDK
+        run: |
+          NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          CC="$TC/bin/aarch64-linux-android30-clang"
+          LIBCLANG=$(dirname "$(find "$TC" -name 'libclang.so*' | head -1)")
+          RES=$("$TC/bin/clang" -print-resource-dir)
+          sed -i "s|D:/android-tools/sdk/ndk/29.0.14206865|$NDK|" search/android-arm64.cmake
+          {
+            echo "ANDROID_NDK_HOME=$NDK"
+            echo "ANDROID_NDK_ROOT=$NDK"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CC"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_AR=$TC/bin/llvm-ar"
+            echo "CC_aarch64_linux_android=$CC"
+            echo "CXX_aarch64_linux_android=${CC}++"
+            echo "AR_aarch64_linux_android=$TC/bin/llvm-ar"
+            echo "LIBCLANG_PATH=$LIBCLANG"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android30 --sysroot=$TC/sysroot -I$RES/include"
+            echo "GEODE_SEARCH_TARGET=$RUNNER_TEMP/gst"
+            echo "GEODE_AGENT_TARGET=$RUNNER_TEMP/gat"
+          } >> "$GITHUB_ENV"
+
+      - name: Build web search, agent and helper libraries
+        run: |
+          python tools/build_search.py
+          python tools/build_agent.py
+          python tools/linux_tools.py
+          python tools/fetch_sherpa.py
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
+      - name: Set a separate app ID
+        run: |
+          sed -i 's|buildTypes {|buildTypes {\n        getByName("debug") { applicationIdSuffix = ".mine" }|' android/app/build.gradle.kts
+
+      - name: Build APK
+        working-directory: android
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geode-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
