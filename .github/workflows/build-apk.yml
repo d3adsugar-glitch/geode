@@ -25,12 +25,12 @@ jobs:
         with:
           gradle-version: "9.9.1"
 
-      - name: Install Android SDK, NDK, CMake, Rust target, libclang, OpenCL headers
+      - name: Install Android SDK, NDK, CMake, Rust target, libclang, glslc
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;29.0.14206865" "cmake;4.1.2"
           rustup target add aarch64-linux-android
-          sudo apt-get update && sudo apt-get install -y ninja-build libclang-dev opencl-headers
+          sudo apt-get update && sudo apt-get install -y ninja-build libclang-dev glslc
 
       - name: Point the Rust builds at the Linux NDK
         run: |
@@ -61,12 +61,14 @@ jobs:
           python tools/linux_tools.py
           python tools/fetch_sherpa.py
 
-      - name: Build llama.cpp (PrismML) for Android arm64
+      - name: Build llama.cpp (PrismML) for Android arm64 (Vulkan)
         run: |
           git clone --depth 1 https://github.com/PrismML-Eng/llama.cpp "$RUNNER_TEMP/llama"
           cd "$RUNNER_TEMP/llama"
           git fetch --depth 1 origin 30256a29ac568755d53fc5ee2eea3facd0a780a9
           git checkout FETCH_HEAD
+          VULKAN_INC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
+          VULKAN_LIB="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/30/libvulkan.so"
           cmake -B build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
@@ -75,8 +77,9 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=OFF \
             -DGGML_OPENMP=OFF \
-            -DGGML_OPENCL=ON \
-            -DOpenCL_INCLUDE_DIR=/usr/include \
+            -DGGML_VULKAN=ON \
+            -DVulkan_INCLUDE_DIR="$VULKAN_INC" \
+            -DVulkan_LIBRARY="$VULKAN_LIB" \
             -DLLAMA_CURL=OFF \
             -DLLAMA_OPENSSL=OFF \
             -DLLAMA_BUILD_TESTS=OFF \
