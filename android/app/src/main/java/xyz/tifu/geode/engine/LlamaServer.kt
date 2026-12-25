@@ -19,12 +19,15 @@ class LlamaServer(private val app: Context) {
     @Volatile var port: Int = 0
         private set
 
-    val logFile: File get() = File(app.filesDir, "llama-server.log")
+    // External so MT Manager can read it:
+    // /storage/emulated/0/Android/data/xyz.tifu.geode.mine/files/llama-server.log
+    val logFile: File
+        get() = File(app.getExternalFilesDir(null) ?: app.filesDir, "llama-server.log")
 
     suspend fun start(
         model: File,
-        ctx: Int = 8192,
-        gpuLayers: Int = 99,
+        ctx: Int = 16384,
+        gpuLayers: Int = 0,
     ): Int = mutex.withLock {
         withContext(Dispatchers.IO) {
             require(model.isFile) { "Model not found: ${model.absolutePath}" }
@@ -37,16 +40,29 @@ class LlamaServer(private val app: Context) {
             bin.setExecutable(true, false)
 
             port = ServerSocket(0).use { it.localPort }
-            val cmd = listOf(
+
+            val extra = File(model.parentFile, "args.txt").takeIf { it.isFile }
+                ?.readText()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty()
+
+            val cmd = mutableListOf(
                 bin.absolutePath,
                 "-m", model.absolutePath,
                 "--host", "127.0.0.1",
                 "--port", port.toString(),
                 "--api-key", LocalGguf.LOCAL_API_KEY,
-                "-c", ctx.toString(),
-                "-ngl", gpuLayers.toString(),
+                "-np", "1",
+                "--jinja",
                 "--no-webui",
             )
+            if ("-c" !in extra && "--ctx-size" !in extra) {
+                cmd += listOf("-c", ctx.toString())
+            }
+            if ("-ngl" !in extra) {
+                cmd += listOf("-ngl", gpuLayers.toString())
+            }
+            cmd += extra
+
+            logFile.parentFile?.mkdirs()
             logFile.writeText("CMD: ${cmd.joinToString(" ")}\n")
             Log.i(TAG, "Starting: ${cmd.joinToString(" ")}")
 
@@ -59,7 +75,7 @@ class LlamaServer(private val app: Context) {
             while (System.currentTimeMillis() < deadline) {
                 val p = proc
                 if (p == null || !p.isAlive) {
-                    val tail = runCatching { logFile.readText().takeLast(2000) }.getOrDefault("")
+                    val tail = runCatching { logFile.readText().takeLast(4000) }.getOrDefault("")
                     Log.e(TAG, "llama-server exited early:\n$tail")
                     error("llama-server exited early. Log tail:\n$tail")
                 }
@@ -80,9 +96,7 @@ class LlamaServer(private val app: Context) {
         }
     }
 
-    fun stop() {
-        stopLocked()
-    }
+    fun stop() = stopLocked()
 
     private fun stopLocked() {
         runCatching { proc?.destroy() }
