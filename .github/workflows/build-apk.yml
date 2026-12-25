@@ -160,13 +160,16 @@ jobs:
             '
           sudo chown -R "$(id -u):$(id -g)" tools/linux
           ls -la tools/linux
-          python tools/linux/publish.py tools/linux/geode-linux.tar
+          TAR=$(ls tools/linux/geode-linux.tar* | head -1)
+          test -f "$TAR"
+          python tools/linux/publish.py "$TAR"
           mkdir -p android/app/src/main/assets
           ls -la android/linux_pack/src/main/assets/ || true
           find android/linux_pack tools/linux -maxdepth 6 -name 'geode-linux.*' -ls
           find android/linux_pack tools/linux -maxdepth 6 -name 'geode-linux.*' -exec cp -v {} android/app/src/main/assets/ \;
           ls -la android/app/src/main/assets/
           test -f android/app/src/main/assets/geode-linux.tar.xz
+          test -f android/app/src/main/assets/geode-linux.version
 
       - uses: actions/cache@v4
         with:
