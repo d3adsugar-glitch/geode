@@ -63,8 +63,21 @@ jobs:
 
       - name: Build llama.cpp (PrismML) for Android arm64 (Vulkan)
         run: |
+          # Find conda reliably on GitHub's Ubuntu runner
+          CONDA_BIN="$(command -v conda || true)"
+          if [ -z "$CONDA_BIN" ]; then
+            if [ -x /usr/share/miniconda/bin/conda ]; then
+              CONDA_BIN=/usr/share/miniconda/bin/conda
+            elif [ -x /opt/conda/bin/conda ]; then
+              CONDA_BIN=/opt/conda/bin/conda
+            else
+              echo "ERROR: conda not found on runner"
+              exit 1
+            fi
+          fi
+
           # apt's glslc is too old for the fast PTQ1_0 shaders
-          "$CONDA/bin/conda" create -y -q -p "$RUNNER_TEMP/sc" -c conda-forge --override-channels shaderc=2026.5
+          "$CONDA_BIN" create -y -q -p "$RUNNER_TEMP/sc" -c conda-forge --override-channels shaderc=2026.5
           GLSLC="$RUNNER_TEMP/sc/bin/glslc"
           "$GLSLC" --version
 
