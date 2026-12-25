@@ -6,7 +6,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,19 +25,20 @@ jobs:
         with:
           gradle-version: "9.9.1"
 
-      - name: Install Android SDK, NDK, CMake, Rust target
+      - name: Install Android SDK, NDK, CMake, Rust target, libclang
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;29.0.14206865" "cmake;4.1.2"
           rustup target add aarch64-linux-android
-          sudo apt-get update && sudo apt-get install -y ninja-build
+          sudo apt-get update && sudo apt-get install -y ninja-build libclang-dev
 
       - name: Point the Rust builds at the Linux NDK
         run: |
           NDK="$ANDROID_HOME/ndk/29.0.14206865"
           TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
           CC="$TC/bin/aarch64-linux-android30-clang"
-          LIBCLANG=$(dirname "$(find "$TC" -name 'libclang.so*' | head -1)")
+          # NDK r29 removed libclang: use the runner's system libclang (LLVM 18).
+          LIBCLANG=$(dirname "$(ls /usr/lib/llvm-*/lib/libclang*.so* 2>/dev/null | sort -V | tail -1)")
           RES=$("$TC/bin/clang" -print-resource-dir)
           sed -i "s|D:/android-tools/sdk/ndk/29.0.14206865|$NDK|" search/android-arm64.cmake
           {
@@ -49,7 +50,7 @@ jobs:
             echo "CXX_aarch64_linux_android=${CC}++"
             echo "AR_aarch64_linux_android=$TC/bin/llvm-ar"
             echo "LIBCLANG_PATH=$LIBCLANG"
-            echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android30 --sysroot=$TC/sysroot -I$RES/include"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android30 --sysroot=$TC/sysroot -idirafter $RES/include"
             echo "GEODE_SEARCH_TARGET=$RUNNER_TEMP/gst"
             echo "GEODE_AGENT_TARGET=$RUNNER_TEMP/gat"
           } >> "$GITHUB_ENV"
