@@ -6,7 +6,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          activate-environment: base
+          auto-activate-base: true
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -62,33 +68,24 @@ jobs:
           python tools/fetch_sherpa.py
 
       - name: Build llama.cpp (PrismML) for Android arm64 (Vulkan)
+        shell: bash -el {0}
         run: |
-          # Find conda reliably on GitHub's Ubuntu runner
-          CONDA_BIN="$(command -v conda || true)"
-          if [ -z "$CONDA_BIN" ]; then
-            if [ -x /usr/share/miniconda/bin/conda ]; then
-              CONDA_BIN=/usr/share/miniconda/bin/conda
-            elif [ -x /opt/conda/bin/conda ]; then
-              CONDA_BIN=/opt/conda/bin/conda
-            else
-              echo "ERROR: conda not found on runner"
-              exit 1
-            fi
-          fi
-
-          # apt's glslc is too old for the fast PTQ1_0 shaders
-          "$CONDA_BIN" create -y -q -p "$RUNNER_TEMP/sc" -c conda-forge --override-channels shaderc=2026.5
+          set -eo pipefail
+          conda create -y -q -p "$RUNNER_TEMP/sc" -c conda-forge --override-channels shaderc=2026.5 || \
+          conda create -y -q -p "$RUNNER_TEMP/sc" -c conda-forge --override-channels shaderc
           GLSLC="$RUNNER_TEMP/sc/bin/glslc"
+          test -x "$GLSLC"
           "$GLSLC" --version
 
-          git clone --depth 1 --branch vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/SPIRV-Headers "$RUNNER_TEMP/SPIRV-Headers"
+          git clone --depth 1 --branch vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/SPIRV-Headers "$RUNNER_TEMP/SPIRV-Headers" || \
+          git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers "$RUNNER_TEMP/SPIRV-Headers"
           cmake -S "$RUNNER_TEMP/SPIRV-Headers" -B "$RUNNER_TEMP/SPIRV-Headers/build" \
             -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/spirv"
           cmake --install "$RUNNER_TEMP/SPIRV-Headers/build"
 
-          git clone --depth 1 --branch vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/Vulkan-Headers"
+          git clone --depth 1 --branch vulkan-sdk-1.4.363.0 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/Vulkan-Headers" || \
+          git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/Vulkan-Headers"
 
-          # verify both headers exist before configuring
           test -f "$RUNNER_TEMP/spirv/include/spirv/unified1/spirv.hpp"
           test -f "$RUNNER_TEMP/Vulkan-Headers/include/vulkan/vulkan.hpp"
 
@@ -125,7 +122,6 @@ jobs:
             -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_UI=OFF \
             -DLLAMA_USE_PREBUILT_UI=OFF 2>&1 | tee configure.log
-          # fail early instead of shipping a 10x slower PTQ1_0 path
           ! grep -q "GL_EXT_integer_dot_product not supported" configure.log
 
           cmake --build build --target llama-server -j"$(nproc)"
@@ -139,16 +135,38 @@ jobs:
         with:
           platforms: arm64
 
+      - name: Cache built Linux image
+        id: cache-linux
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/assets/geode-linux.*
+          key: geode-linux-${{ hashFiles('tools/linux/**') }}
+
       - name: Build the agent's Linux image into the APK assets
+        if: steps.cache-linux.outputs.cache-hit != 'true'
         run: |
-          docker run --rm --platform linux/arm64 -v "$PWD/tools/linux:/workspace" debian:trixie \
-            bash -c 'bash /workspace/build.sh && bash /workspace/pack.sh'
+          set -x
+          docker run --rm --platform linux/arm64 --security-opt seccomp=unconfined \
+            -v "$PWD/tools/linux:/workspace" -w /workspace debian:trixie \
+            bash -c '
+              set -e
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends \
+                ca-certificates curl wget xz-utils tar gzip bzip2 git python3 \
+                debootstrap fakeroot file binutils proot coreutils
+              bash /workspace/build.sh
+              bash /workspace/pack.sh
+            '
+          sudo chown -R "$(id -u):$(id -g)" tools/linux
+          ls -la tools/linux
           python tools/linux/publish.py tools/linux/geode-linux.tar
           mkdir -p android/app/src/main/assets
+          ls -la android/linux_pack/src/main/assets/ || true
           find android/linux_pack tools/linux -maxdepth 6 -name 'geode-linux.*' -ls
           find android/linux_pack tools/linux -maxdepth 6 -name 'geode-linux.*' -exec cp -v {} android/app/src/main/assets/ \;
           ls -la android/app/src/main/assets/
-          test -f android/app/src/main/assets/geode-linux.tar.xz || test -f android/app/src/main/assets/geode-linux.tar
+          test -f android/app/src/main/assets/geode-linux.tar.xz
 
       - uses: actions/cache@v4
         with:
